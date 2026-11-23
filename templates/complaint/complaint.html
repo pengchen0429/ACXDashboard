@@ -4,7 +4,7 @@
 {% block title %}客户投诉管理 - CNSX数据看板{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{% static 'css/complaint.css' %}?v=detail-photos-1">
+<link rel="stylesheet" href="{% static 'css/complaint.css' %}?v=webbing-filter-1">
 <script src="{% static 'js/echarts.min.js' %}"></script>
 {% endblock %}
 
@@ -47,6 +47,13 @@
         </div>
       </div>
       <div class="filter-group">
+        <div class="filter-label">带型（多选）</div>
+        <div class="multi-select" id="msWebbing">
+          <button type="button" class="multi-select-trigger" aria-expanded="false" aria-label="带型筛选">全部带型</button>
+          <div class="multi-select-dropdown"><div class="options-list"></div></div>
+        </div>
+      </div>
+      <div class="filter-group">
         <div class="filter-label">投诉等级（多选）</div>
         <div class="multi-select" id="msLevel">
           <button type="button" class="multi-select-trigger" aria-expanded="false" aria-label="投诉等级筛选">全部等级</button>
@@ -76,7 +83,7 @@
     <div class="stat-card"><div class="stat-label">处理中</div><div class="stat-value" id="stWorking">0</div><div class="stat-sub">跟进中</div></div>
     <div class="stat-card"><div class="stat-label">已解决/关闭</div><div class="stat-value" id="stClosed">0</div><div class="stat-sub">完结件数</div></div>
     <div class="stat-card"><div class="stat-label">平均处理时长</div><div class="stat-value" id="stAvg">0</div><div class="stat-sub">天 · 目标 ≤ 7</div></div>
-    <div class="stat-card"><div class="stat-label">严重投诉未结</div><div class="stat-value" id="stSevere">0</div><div class="stat-sub">高优先级关注</div></div>
+    <div class="stat-card"><div class="stat-label">A级投诉未结</div><div class="stat-value" id="stSevere">0</div><div class="stat-sub">高优先级关注</div></div>
   </div>
 
   <!-- SECTION: charts -->
@@ -254,5 +261,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/complaint.js' %}?v=customer-pie-labels-2"></script>
+<script src="{% static 'js/complaint.js' %}?v=a-level-open-1"></script>
 {% endblock %}

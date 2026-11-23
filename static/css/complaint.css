@@ -38,7 +38,7 @@
     background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
     padding: 18px 22px; margin-bottom: 20px;
   }
-  .filter-row { display: grid; grid-template-columns: minmax(440px, 1.5fr) repeat(2, minmax(140px, 1fr)) repeat(2, minmax(100px, 0.7fr)) auto; gap: 12px; align-items: end; }
+  .filter-row { display: grid; grid-template-columns: minmax(440px, 1.5fr) repeat(3, minmax(140px, 1fr)) repeat(2, minmax(100px, 0.7fr)) auto; gap: 12px; align-items: end; }
   .filter-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .date-range { display: flex; gap: 6px; align-items: center; }
   .date-range .text-input { min-width: 0; flex: 1; }
@@ -269,7 +269,7 @@
   .link-btn:hover { color: var(--accent-cyan); }
 
   @media (max-width: 1800px) {
-    .filter-row { grid-template-columns: repeat(4, minmax(100px, 1fr)); }
+    .filter-row { grid-template-columns: repeat(5, minmax(100px, 1fr)); }
     .filter-group:first-child { grid-column: 1 / -1; }
     .filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
   }

@@ -15,6 +15,7 @@ var LEVEL_OPTIONS = Array.from(document.getElementById('fmLevel').options).map(f
 var TYPES = TYPE_OPTIONS.slice();
 var LEVELS = LEVEL_OPTIONS.slice();
 var CUSTOMERS = [];
+var WEBBINGS = [];
 var STATUSES = ['待处理', '处理中', '已解决', '已关闭'];
 var pageRoot = document.querySelector('.complaint-page');
 var allData = [];
@@ -71,6 +72,7 @@ function normalizeRecord(record) {
   return Object.assign({}, record, {
     id: String(record.no), reported_at: record.date || '', date: (record.date || '').slice(0, 10),
     customerName: record.customer || '未填写',
+    webbingPrefix: Array.from(record.webbing_type || '').slice(0, 4).join(''),
     type: record.classification || '未填写', level: record.complaint_type || '未填写',
     status: record.state || '未填写', days: days !== null && Number.isFinite(days) && days >= 0 ? days : null
   });
@@ -103,6 +105,7 @@ function setStatus(message) {
 
 function refreshFilterOptions() {
   CUSTOMERS = Array.from(new Set(allData.map(function(record) { return record.customerName; }))).sort(function(first, second) { return first.localeCompare(second, 'zh-CN'); });
+  WEBBINGS = Array.from(new Set(allData.map(function(record) { return record.webbingPrefix; }).filter(Boolean))).sort(function(first, second) { return first.localeCompare(second, 'zh-CN'); });
   TYPES = Array.from(new Set(TYPE_OPTIONS.concat(allData.map(function(record) { return record.type; }))));
   LEVELS = Array.from(new Set(LEVEL_OPTIONS.concat(allData.map(function(record) { return record.level; }))));
   STATUSES = Array.from(new Set(['待处理', '处理中', '已解决', '已关闭'].concat(allData.map(function(record) { return record.status; }))));
@@ -116,7 +119,7 @@ function refreshFilterOptions() {
     statusInput.appendChild(option);
   });
   statusInput.value = selectedStatus;
-  [customerFilter, typeFilter, levelFilter, statusFilter].forEach(function(filter) { filter.render(); });
+  [customerFilter, typeFilter, webbingFilter, levelFilter, statusFilter].forEach(function(filter) { filter.render(); });
 }
 
 async function loadRecords() {
@@ -125,6 +128,7 @@ async function loadRecords() {
     from: document.getElementById('fDateFrom').value,
     to: document.getElementById('fDateTo').value,
     customers: customerFilter.values.slice(),
+    webbings: webbingFilter.values.slice(),
     types: typeFilter.values.slice(), levels: levelFilter.values.slice(), statuses: statusFilter.values.slice()
   };
   if (query.from && query.to && query.from > query.to) { setStatus('开始时间不能晚于结束时间'); return; }
@@ -211,6 +215,7 @@ function createMultiSelect(id, options, placeholder) {
 }
 var customerFilter = createMultiSelect('msCustomer', function() { return CUSTOMERS; }, '全部客户');
 var typeFilter = createMultiSelect('msType', function() { return TYPES; }, '全部分类');
+var webbingFilter = createMultiSelect('msWebbing', function() { return WEBBINGS; }, '全部带型');
 var levelFilter = createMultiSelect('msLevel', function() { return LEVELS; }, '全部等级');
 var statusFilter = createMultiSelect('msStatus', function() { return STATUSES; }, '全部状态');
 
@@ -218,7 +223,7 @@ var statusFilter = createMultiSelect('msStatus', function() { return STATUSES; }
 var filtered = [];
 var currentPage = 1;
 var pageSize = 10;
-var appliedFilters = { from: '', to: '', customers: [], types: [], levels: [], statuses: [] };
+var appliedFilters = { from: '', to: '', customers: [], types: [], webbings: [], levels: [], statuses: [] };
 
 function resetDateRange() {
   var dateFormatter = new Intl.DateTimeFormat('sv-SE', {
@@ -239,6 +244,7 @@ function applyFilters() {
   filtered = allData.filter(function(r) {
     if (appliedFilters.customers.length && appliedFilters.customers.indexOf(r.customerName) === -1) return false;
     if (appliedFilters.types.length && appliedFilters.types.indexOf(r.type) === -1) return false;
+    if (appliedFilters.webbings.length && appliedFilters.webbings.indexOf(r.webbingPrefix) === -1) return false;
     if (appliedFilters.levels.length && appliedFilters.levels.indexOf(r.level) === -1) return false;
     if (appliedFilters.statuses.length && appliedFilters.statuses.indexOf(r.status) === -1) return false;
     var reportedTime = Date.parse(r.reported_at);
@@ -263,7 +269,7 @@ function renderStats() {
     if (r.status === '待处理') pending++;
     else if (r.status === '处理中') working++;
     else if (r.status === '已解决' || r.status === '已关闭') { closed++; if (r.days != null) { sumDays += r.days; cntDays++; } }
-    if (r.level === '严重' && (r.status === '待处理' || r.status === '处理中')) severeOpen++;
+    if (r.level === 'A' && r.status !== '已解决' && r.status !== '已关闭') severeOpen++;
   });
   document.getElementById('stTotal').textContent = filtered.length;
   document.getElementById('stPending').textContent = pending;
@@ -745,7 +751,7 @@ document.getElementById('tblBody').addEventListener('click', async function(e) {
 document.getElementById('btnQuery').addEventListener('click', loadRecords);
 document.getElementById('btnReset').addEventListener('click', function() {
   resetDateRange();
-  [customerFilter, typeFilter, levelFilter, statusFilter].forEach(function(filter) { filter.reset(); });
+  [customerFilter, typeFilter, webbingFilter, levelFilter, statusFilter].forEach(function(filter) { filter.reset(); });
 });
 
 /* SECTION: export */
