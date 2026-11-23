@@ -72,7 +72,6 @@ function normalizeRecord(record) {
   return Object.assign({}, record, {
     id: String(record.no), reported_at: record.date || '', date: (record.date || '').slice(0, 10),
     customerName: record.customer || '未填写',
-    webbingPrefix: Array.from(record.webbing_type || '').slice(0, 4).join(''),
     type: record.classification || '未填写', level: record.complaint_type || '未填写',
     status: record.state || '未填写', days: days !== null && Number.isFinite(days) && days >= 0 ? days : null
   });
@@ -105,7 +104,7 @@ function setStatus(message) {
 
 function refreshFilterOptions() {
   CUSTOMERS = Array.from(new Set(allData.map(function(record) { return record.customerName; }))).sort(function(first, second) { return first.localeCompare(second, 'zh-CN'); });
-  WEBBINGS = Array.from(new Set(allData.map(function(record) { return record.webbingPrefix; }).filter(Boolean))).sort(function(first, second) { return first.localeCompare(second, 'zh-CN'); });
+  WEBBINGS = Array.from(new Set(allData.map(function(record) { return record.webbing_type; }).filter(Boolean))).sort(function(first, second) { return first.localeCompare(second, 'zh-CN'); });
   TYPES = Array.from(new Set(TYPE_OPTIONS.concat(allData.map(function(record) { return record.type; }))));
   LEVELS = Array.from(new Set(LEVEL_OPTIONS.concat(allData.map(function(record) { return record.level; }))));
   STATUSES = Array.from(new Set(['待处理', '处理中', '已解决', '已关闭'].concat(allData.map(function(record) { return record.status; }))));
@@ -244,7 +243,7 @@ function applyFilters() {
   filtered = allData.filter(function(r) {
     if (appliedFilters.customers.length && appliedFilters.customers.indexOf(r.customerName) === -1) return false;
     if (appliedFilters.types.length && appliedFilters.types.indexOf(r.type) === -1) return false;
-    if (appliedFilters.webbings.length && appliedFilters.webbings.indexOf(r.webbingPrefix) === -1) return false;
+    if (appliedFilters.webbings.length && appliedFilters.webbings.indexOf(r.webbing_type) === -1) return false;
     if (appliedFilters.levels.length && appliedFilters.levels.indexOf(r.level) === -1) return false;
     if (appliedFilters.statuses.length && appliedFilters.statuses.indexOf(r.status) === -1) return false;
     var reportedTime = Date.parse(r.reported_at);
