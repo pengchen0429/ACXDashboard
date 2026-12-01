@@ -4,7 +4,7 @@
 {% block title %}生产计划达成率看板{% endblock %}
 {% block body_class %}productionplan-page{% endblock %}
 {% block head_extra %}
-<link rel="stylesheet" href="{% static 'css/productionplan.css' %}?v=datetime-range-1">
+<link rel="stylesheet" href="{% static 'css/productionplan.css' %}?v=belt-alert-layout-1">
 {% endblock %}
 
 {% block content %}
@@ -49,16 +49,10 @@
       </div>
     </div>
 
-    <!-- SECTION: reasons -->
-    <div class="card c5">
-      <div class="ch"><h3>原因分析（追溯系统登记）</h3><span class="hint">按机台、产品、生产日统计</span></div>
-      <div class="cb"><div class="donut-row" id="donuts"></div></div>
-    </div>
-
     <!-- SECTION: ranking -->
-    <div class="card c3">
-      <div class="ch"><h3>机台达成率排名</h3><span class="hint">Top 3 / Bottom 3</span></div>
-      <div class="cb"><div class="blist" id="rank"></div></div>
+    <div class="card c8">
+      <div class="ch"><h3>机台达成率排名</h3></div>
+      <div class="cb"><div class="rank-grid" id="rank"></div></div>
     </div>
 
     <!-- SECTION: trend -->
@@ -69,7 +63,7 @@
 
     <!-- SECTION: alerts -->
     <div class="card c4">
-      <div class="ch"><h3>低达成预警</h3><span class="hint" id="alertHint">—</span></div>
+      <div class="ch"><h3>带型低达成预警</h3><span class="hint" id="alertHint">—</span></div>
       <div class="cb"><div class="alerts" id="alerts"></div></div>
     </div>
 
@@ -104,5 +98,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/productionplan.js' %}?v=datetime-range-1"></script>
+<script src="{% static 'js/productionplan.js' %}?v=belt-alert-layout-1"></script>
 {% endblock %}

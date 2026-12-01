@@ -250,72 +250,33 @@ function renderGauges(){
   else g.appendChild(h('div','gwrap','品种达成率 —'));
 }
 
-/* SECTION: donut */
-const DCOL=['var(--g1)','var(--g2)','var(--g3)','var(--text-3)'];
-function donut(host, data, title, unit){
-  const box=h('div','donut-box'); box.appendChild(h('h4',null,title));
-  const svg=sv('svg',{viewBox:'0 0 120 120',style:'width:118px;height:118px;display:block;margin:0 auto'});
-  const R=44, C=2*Math.PI*R, total=data.reduce((sum,item)=>sum+item.value,0); let acc=0;
-  svg.appendChild(sv('circle',{cx:60,cy:60,r:R,fill:'none',stroke:'var(--surface-2)','stroke-width':17}));
-  data.forEach((entry,i)=>{
-    const frac=entry.value/total, length=C*frac;
-    const seg=sv('circle',{cx:60,cy:60,r:R,fill:'none',stroke:DCOL[i],'stroke-width':17,
-      'stroke-dasharray':length+' '+(C-length),'stroke-dashoffset':-C*acc,transform:'rotate(-90 60 60)','stroke-linecap':'butt'});
-    const tip=sv('title'); tip.textContent=entry.label+'：'+fmt(entry.value)+' '+unit; seg.appendChild(tip);
-    svg.appendChild(seg); acc+=frac;
-  });
-  svg.appendChild(svt(60,58,fmt(total),'middle'));
-  svg.appendChild(svt(60,74,unit,'middle'));
-  box.appendChild(svg);
-  const lg=h('div','legend');
-  data.forEach((entry,i)=>{ const r=h('div','lg'); const c=h('i'); c.style.background=DCOL[i];
-    const label=h('span','n',entry.label); label.title=entry.label;
-    r.appendChild(c); r.appendChild(label); r.appendChild(h('span','p',pct(entry.value/total,1))); lg.appendChild(r); });
-  box.appendChild(lg); host.appendChild(box);
-}
-function shortfallReasons(rows){
-  const groups=new Map();
-  rows.forEach(row=>{
-    if(row.rate==null || row.rate>=state.target/100) return;
-    const label=row.reasons.length===0?'未登记':row.reasons.length===1?row.reasons[0]:'同日登记多项原因';
-    if(!groups.has(label)) groups.set(label,{label,meters:0,count:0});
-    const group=groups.get(label);
-    group.meters+=row.plan*state.target/100-row.actual;
-    group.count++;
-  });
-  return [...groups.values()];
-}
-function reasonSegments(groups,metric){
-  const sorted=groups.map(group=>({label:group.label,value:group[metric]})).sort((left,right)=>right.value-left.value);
-  if(sorted.length<=DCOL.length) return sorted;
-  const keep=DCOL.length-1;
-  return [...sorted.slice(0,keep),{label:'其余原因',value:sorted.slice(keep).reduce((sum,entry)=>sum+entry.value,0)}];
-}
-function renderDonuts(){
-  const host=$('#donuts'); host.textContent='';
-  const groups=shortfallReasons(DAILY.filter(match));
-  if(!groups.length){ host.appendChild(h('div','empty',state.traceState==='ready'?'没有可分析的未达成记录。':state.traceMessage)); return; }
-  donut(host, reasonSegments(groups,'meters'), '未达成缺口米数', '米');
-  donut(host, reasonSegments(groups,'count'), '未达成记录数', '条');
-}
-
 /* SECTION: ranking */
 function renderRank(){
   const host=$('#rank'); host.textContent='';
   const rows=visibleMachines().filter(row=>row.rate!=null).sort((a,b)=>b.rate-a.rate || a.code.localeCompare(b.code));
   if(!rows.length){ host.appendChild(h('div','empty',state.traceState==='ready'?'没有可排名的机台。':state.traceMessage)); return; }
-  const list=rows.length>6 ? rows.slice(0,3).concat(rows.slice(-3)) : rows;
-  list.forEach(r=>{
-    const it=h('div','bitem');
-    const t=h('div','t'); t.appendChild(h('span',null,r.code)); const v=h('span',null,pct(r.rate,0));
-    v.style.color = r.rate>=state.target/100?'var(--ok)':'var(--bad)'; t.appendChild(v); it.appendChild(t);
-    const tr=h('div','track'); const fl=h('div','fill');
-    fl.style.width=Math.max(0,Math.min(100,r.rate/1.3*100))+'%';
-    fl.style.background = r.rate>=state.target/100?'var(--ok)':(r.rate>=0.7?'var(--warn)':'var(--bad)');
-    tr.appendChild(fl);
-    const tl=h('div','tline'); tl.style.left=(state.target/100/1.3*100)+'%'; tr.appendChild(tl);
-    it.appendChild(tr); it.onclick=()=>openDrawer(r); host.appendChild(it);
-  });
+  const topCount=Math.min(6,Math.ceil(rows.length/2));
+  const bottomCount=Math.min(6,rows.length-topCount);
+  const groups=[
+    {label:'前 6 名', style:'rank-top', rows:rows.slice(0,topCount)},
+    {label:'后 6 名', style:'rank-bottom', rows:rows.slice(rows.length-bottomCount).reverse()},
+  ];
+  for(const group of groups){
+    const column=h('div',`blist ${group.style}`);
+    column.appendChild(h('h4','rank-heading',group.label));
+    if(!group.rows.length) column.appendChild(h('div','empty','暂无机台'));
+    for(const row of group.rows){
+      const it=h('div','bitem');
+      const title=h('div','t'); title.appendChild(h('span',null,row.code));
+      title.appendChild(h('span',null,pct(row.rate,0))); it.appendChild(title);
+      const track=h('div','track'); const fill=h('div','fill');
+      fill.style.width=Math.max(0,Math.min(100,row.rate/1.3*100))+'%';
+      track.appendChild(fill);
+      const targetLine=h('div','tline'); targetLine.style.left=(state.target/100/1.3*100)+'%'; track.appendChild(targetLine);
+      it.appendChild(track); it.onclick=()=>openDrawer(row); column.appendChild(it);
+    }
+    host.appendChild(column);
+  }
 }
 
 /* SECTION: trend */
@@ -370,22 +331,44 @@ function renderTrend(){
 }
 
 /* SECTION: alerts */
+function beltCode(product){
+  return product.length>=5 ? product.slice(1,5) : '未分类';
+}
+function visibleBelts(){
+  const groups=new Map();
+  for(const {row} of visibleTops()){
+    const code=beltCode(row.code);
+    if(!groups.has(code)) groups.set(code,[]);
+    groups.get(code).push(row);
+  }
+  return [...groups].map(([code,rows])=>({...combineRows(rows,code),isBelt:true}));
+}
 function renderAlerts(){
   const host=$('#alerts'); host.textContent='';
-  const comparable=visibleMachines().filter(row=>row.rate!=null);
-  const low=comparable.filter(row=>row.rate<state.target/100);
+  const target=state.target/100;
+  const comparable=visibleBelts().filter(row=>row.rate!=null);
+  const low=comparable.filter(row=>row.rate<target);
   const rows=low.sort((a,b)=>a.rate-b.rate || a.code.localeCompare(b.code)).slice(0,8);
-  $('#alertHint').textContent=state.traceState==='ready' && comparable.length?'低于目标 '+state.target+'% 共 '+low.length+' 台':'—';
-  if(state.traceState!=='ready') return;
-  if(!rows.length){ host.appendChild(h('div','empty',comparable.length?'当前筛选范围内无低达成预警。':'没有可比较的机台。')); return; }
-  rows.forEach((r,i)=>{
-    const it=h('div','al');
-    it.appendChild(h('span','rk',i+1));
-    it.appendChild(h('span','cd',r.code));
-    it.appendChild(h('span','gap',formatDifference(r.diff)+' 米'));
-    const p=h('span','pill '+(r.rate<0.7?'bad':'warn'),pct(r.rate,0)); it.appendChild(p);
-    it.onclick=()=>openDrawer(r); host.appendChild(it);
-  });
+  $('#alertHint').textContent=state.traceState==='ready' && comparable.length?`${low.length} 种未达标 · 目标 ${state.target}%`:'—';
+  if(state.traceState!=='ready'){
+    host.appendChild(h('div','empty',state.traceMessage));
+    return;
+  }
+  if(!rows.length){ host.appendChild(h('div','empty',comparable.length?'当前筛选范围内无低达成带型。':'没有可比较的带型。')); return; }
+  for(const row of rows){
+    const item=h('button','belt-alert'+(row.rate<0.7?' is-severe':''));
+    item.type='button';
+    item.appendChild(h('span','belt-alert-code',row.code));
+    item.appendChild(h('span','belt-alert-rate',pct(row.rate,1)));
+    const track=h('span','belt-alert-track');
+    track.setAttribute('aria-hidden','true');
+    const fill=h('span','belt-alert-fill');
+    fill.style.width=Math.max(0,Math.min(100,row.rate/target*100))+'%';
+    track.appendChild(fill); item.appendChild(track);
+    item.appendChild(h('span','belt-alert-gap',`缺 ${fmt(row.plan*target-row.actual)} 米`));
+    item.onclick=()=>openDrawer(row);
+    host.appendChild(item);
+  }
 }
 
 /* SECTION: table */
@@ -502,7 +485,7 @@ function renderFoot(groups){
 function openDrawer(r){
   state.sel=r.code;
   $('#dTitle').textContent=r.code;
-  $('#dMeta').textContent=[r.plant, r.process, r.loom?'机型 '+r.loom:null, r.parent?('上级 '+r.parent):r.isMachine?'机台汇总':('下级 '+r.children.length+' 台机')].filter(Boolean).join(' · ');
+  $('#dMeta').textContent=[r.plant, r.process, r.loom?'机型 '+r.loom:null, r.isBelt?'带型汇总':r.parent?('上级 '+r.parent):r.isMachine?'机台汇总':('下级 '+r.children.length+' 台机')].filter(Boolean).join(' · ');
   const b=$('#dBody'); b.textContent='';
   const kv=h('div','dkv');
   const add=(l,v,cls)=>{ const d=h('div','dk'); d.appendChild(h('div','l',l)); const s=h('div','s',v); if(cls) s.className='s '+cls; d.appendChild(s); kv.appendChild(d); };
@@ -517,7 +500,11 @@ function openDrawer(r){
   (r.reasons.length?r.reasons:['无登记原因']).forEach(reason=>tags.appendChild(h('span',null,reason)));
   reasons.appendChild(tags); b.appendChild(reasons);
   const trend=h('div','dsec'); trend.appendChild(h('h4',null,'每日达成率'));
-  const rows=DAILY.filter(row=>match(row) && (r.parent ? row.product===r.parent && row.code===r.code : r.isMachine ? row.code===r.code : row.product===r.code));
+  const rows=DAILY.filter(row=>match(row) && (
+    r.isBelt ? beltCode(row.product)===r.code :
+    r.parent ? row.product===r.parent && row.code===r.code :
+    r.isMachine ? row.code===r.code : row.product===r.code
+  ));
   renderTrendChart(trend,rows,true); b.appendChild(trend);
   $('#drawer').classList.add('on'); $('#mask').classList.add('on'); $('#drawer').setAttribute('aria-hidden','false');
 }
@@ -546,7 +533,7 @@ function renderChips(){
 }
 
 /* SECTION: render all */
-function renderAll(){ renderChips(); renderKPI(); renderGauges(); renderDonuts(); renderRank(); renderTrend(); renderAlerts(); renderTable(); }
+function renderAll(){ renderChips(); renderKPI(); renderGauges(); renderRank(); renderTrend(); renderAlerts(); renderTable(); }
 
 /* SECTION: events */
 function bind(){
