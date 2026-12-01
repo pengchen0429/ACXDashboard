@@ -1,3 +1,10 @@
+# 染色集中控制入口
+
+- “MA生产”下的导航仍访问 `/dyecontrol/`。Django 使用 `templates/dyecontrol/vue_page.html` 保留站点导航和权限，页面内容由 `frontend/src/views/dyecontrol/Dyecontrol.vue` 渲染。数据和操作仍为模拟，不连接 PLC。
+- 部署前运行 `npm --prefix frontend ci`（有锁文件时；否则用 `npm --prefix frontend install`）、`npm --prefix frontend run build:dyecontrol`，然后运行 `python manage.py collectstatic --noinput`。Vite 产物位于 `static/vue/dyecontrol/`；运行 Django 时不需要启动 Vite 或访问 CDN。
+- 导航与页面访问统一要求 `accounts.view_dyecontrol` 权限（后台显示为 `Can view dye control`）。超级管理员自动拥有权限；普通用户需在后台用户或用户组的权限配置中授予，不自动开放给所有用户。
+- 部署后运行 `python manage.py migrate accounts --noinput` 创建该权限；迁移不创建染色业务表、不修改已有授权。
+
 # DPMU 质量监控
 
 - 页面 `/dpmu/` 使用 MESAQ（Django 连接 `mesaq`），筛选仅保留时间范围、疵点分类、疵点名称。两个疵点筛选支持复选框多选、搜索、全选当前搜索结果、重置和确定；未选表示不限，同一筛选器内为“或”，分类与名称之间为“且”。分类只允许织造不合格、染色不合格、染色报废；过程不合格完全不计入 DPMU 统计及筛选选项。接口使用重复的 `category` / `defect` 参数，不按逗号拆分名称。

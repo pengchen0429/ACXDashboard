@@ -28,14 +28,14 @@ class PermissionMigrationTests(TestCase):
 			codename='view_equipment',
 		)
 
-	def test_accounts_owns_all_seven_declared_permissions(self):
+	def test_accounts_owns_all_eight_declared_permissions(self):
 		self.assertEqual(apps.get_app_config('accounts').name, 'apps.accounts')
 		permissions = set(Permission.objects.filter(
 			content_type__app_label='accounts', content_type__model='pageaccess',
 		).values_list('codename', flat=True))
 		self.assertEqual(permissions, {
 			'view_dashboard', 'view_analytics', 'view_briefing', 'view_equipment',
-			'view_dpmu', 'manage_settings', 'manage_users',
+			'view_dyecontrol', 'view_dpmu', 'manage_settings', 'manage_users',
 		})
 		self.assertFalse(Permission.objects.filter(
 			content_type__app_label='dashboard', content_type__model='pageaccess',

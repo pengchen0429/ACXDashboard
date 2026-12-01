@@ -49,29 +49,45 @@ class FinsWordReader:
 			raise
 		return self
 
-	def read(self, address, data_type):
+	def _read_words(self, address, word_count):
 		match = re.fullmatch(r'D(\d+)', address.strip().upper())
 		if not match or int(match.group(1)) > 65535:
 			raise ValueError('Only D0-D65535 word addresses are supported: ' + address)
-		data_type = data_type.strip().upper()
-		if data_type not in ('INT', 'UINT', 'WORD', 'BCD'):
-			raise ValueError('Unsupported PLC data type: ' + data_type)
-		word_address = int(match.group(1)).to_bytes(2, 'big') + b'\x00'
+		start_word = int(match.group(1))
+		if not 1 <= word_count <= 65535 or start_word + word_count > 65536:
+			raise ValueError('Invalid FINS word range')
+		word_address = start_word.to_bytes(2, 'big') + b'\x00'
 		response = self.connection.memory_area_read(
-			FinsPLCMemoryAreas().DATA_MEMORY_WORD, word_address, 1,
+			FinsPLCMemoryAreas().DATA_MEMORY_WORD, word_address, word_count,
 		)
 		if len(response) < 14 or response[10:12] != b'\x01\x01':
 			raise ValueError('Invalid FINS memory read response')
 		if response[12:14] != b'\x00\x00':
 			raise ValueError('FINS read failed with end code ' + response[12:14].hex())
-		if len(response) != 16:
+		if len(response) != 14 + 2 * word_count:
 			raise ValueError('Invalid FINS word payload length')
+		return response[14:]
+
+	def read_ascii(self, address, byte_count):
+		if byte_count < 1:
+			raise ValueError('Invalid PLC ASCII byte count')
+		payload = self._read_words(address, (byte_count + 1) // 2)[:byte_count]
+		text = payload.split(b'\x00', 1)[0].decode('ascii').rstrip(' ')
+		if text and not text.isprintable():
+			raise ValueError('Invalid control character in PLC ASCII text')
+		return text
+
+	def read(self, address, data_type):
+		data_type = data_type.strip().upper()
+		if data_type not in ('INT', 'UINT', 'WORD', 'BCD'):
+			raise ValueError('Unsupported PLC data type: ' + data_type)
+		payload = self._read_words(address, 1)
 		if data_type == 'BCD':
-			digits = response[14:16].hex()
+			digits = payload.hex()
 			if any(digit not in '0123456789' for digit in digits):
 				raise ValueError('Invalid packed BCD word: ' + digits)
 			return int(digits)
-		return int.from_bytes(response[14:16], 'big', signed=data_type == 'INT')
+		return int.from_bytes(payload, 'big', signed=data_type == 'INT')
 
 	def __exit__(self, exception_type, exception, traceback):
 		self.connection.fins_socket.close()

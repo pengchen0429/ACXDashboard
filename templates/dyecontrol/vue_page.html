@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}染色机集中控制界面 - CNSX数据看板{% endblock %}
+{% block body_class %}dyecontrol-page{% endblock %}
+{% block main_class %}main-content dyecontrol-content{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{% static 'vue/dyecontrol/dyecontrol.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="dyecontrol-mount" data-overview-url="{% url 'dyecontrol-overview' %}" data-inspection-url="{% url 'dyecontrol-inspection-history' %}" data-comparison-url="{% url 'dyecontrol-comparison' %}" data-process-url="{% url 'dyecontrol-process' %}" data-csrf="{{ csrf_token }}"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{% static 'vue/dyecontrol/dyecontrol.js' %}"></script>
+{% endblock %}

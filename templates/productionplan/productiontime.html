@@ -1,0 +1,152 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}生产计划时间{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/productiontime.css' %}?v=schedule-maintenance-1">{% endblock %}
+{% block content %}
+<div class="schedule-page">
+	<header class="schedule-header"><h1>生产计划时间</h1>{% if selected_site %}<span>{{ selected_site }} / 织造</span>{% endif %}</header>
+	{% if page_error %}<p role="alert">{{ page_error }} <a href="{% if return_url %}{{ return_url }}{% else %}{% url 'production-time' %}{% endif %}">返回</a></p>
+	{% else %}
+	<form class="schedule-filters" method="get" action="{% url 'production-time' %}">
+		<label>开始日期<input type="date" name="day" value="{{ day|date:'Y-m-d' }}" required></label>
+		<label>结束日期<input type="date" name="end_day" value="{{ end_day|date:'Y-m-d' }}" required></label>
+		<label>工厂<select id="schedule-site" name="site">{% for site in lines_by_site %}<option value="{{ site }}"{% if site == selected_site %} selected{% endif %}>{{ site }}</option>{% endfor %}</select></label>
+		<details class="schedule-line-filter">
+			<summary>织机：<span id="filter-line-count">{% if selected_lines %}已选 {{ selected_lines|length }} 台{% else %}全部{% endif %}</span></summary>
+			<div class="schedule-line-panel">
+				<label for="filter-line-search">搜索织机</label><input id="filter-line-search" type="search" autocomplete="off" placeholder="LOOM001">
+				<div class="schedule-lines">{% for site, options in lines_by_site.items %}{% for line in options %}<label data-site="{{ site }}"{% if site != selected_site %} hidden{% endif %}><input type="checkbox" name="line" value="{{ line }}"{% if site != selected_site %} disabled{% elif line in selected_lines %} checked{% endif %}><span>{{ line }}</span></label>{% endfor %}{% endfor %}</div>
+				<p id="filter-line-no-match" class="schedule-empty" hidden>没有匹配的织机</p>
+				<button id="filter-line-clear" type="button" class="schedule-button secondary">清空选择</button>
+			</div>
+		</details>
+		<button class="schedule-button secondary" type="submit">查询</button>
+	</form>
+	<nav class="schedule-page-links" aria-label="生产日快捷查询">
+		{% for label, url in shortcuts %}<a href="{{ url }}">{{ label }}</a>{% endfor %}<span>生产日 08:30 起</span>
+	</nav>
+	{% if result == 'saved' %}<p role="status" class="schedule-status">排程已保存。</p>{% elif result == 'copied' %}<p role="status" class="schedule-status">周排程已复制。</p>{% elif result == 'deleted' %}<p role="status" class="schedule-status">排程已取消。</p>{% elif result == 'bulk-deleted' %}<p role="status" class="schedule-status">所选排程已取消。</p>{% endif %}
+	{% if can_copy and site_lines %}
+	<details class="schedule-editor" id="schedule-copy"{% if copy_open %} open{% endif %}>
+		<summary>复制周排程</summary>
+		<form method="post" action="{{ return_url }}#schedule-copy">
+			{% csrf_token %}
+			<div class="schedule-times">
+				<label>来源周周一（按开机生产日）<input type="date" name="source_week" value="{{ copy.source|date:'Y-m-d'|default:copy.source }}" required></label>
+				<label>目标周周一<input type="date" name="target_week" value="{{ copy.target|date:'Y-m-d'|default:copy.target }}" required></label>
+			</div>
+			<fieldset><legend>织机</legend><div class="schedule-lines">
+				{% for line in site_lines %}<label><input type="checkbox" name="copy_lines" value="{{ line }}"{% if line in copy.lines %} checked{% endif %}><span>{{ line }}</span></label>{% endfor %}
+			</div></fieldset>
+			<div class="schedule-page-links"><button class="schedule-button secondary" name="action" value="copy_preview">预览复制</button>
+			{% if copy.token %}<input type="hidden" name="copy_token" value="{{ copy.token }}"><button class="schedule-button" name="action" value="copy_confirm">确认复制</button>{% endif %}</div>
+		</form>
+		{% if copy.error %}<p role="alert" class="errorlist">{{ copy.error }}</p>{% endif %}
+		{% if copy.rows %}
+		<div class="schedule-scroll"><table aria-label="周排程复制预览">
+			<thead><tr><th scope="col">织机</th><th scope="col">班次</th><th scope="col">目标开机</th><th scope="col">目标停机</th><th scope="col">重叠时段</th></tr></thead>
+			<tbody>{% for row in copy.rows %}<tr>
+				<th scope="row">{{ row.line }}</th><td>{{ row.shift }}</td><td>{{ row.start|date:'Y-m-d H:i' }}</td><td>{{ row.end|date:'Y-m-d H:i' }}</td>
+				<td>{% for start, end in row.conflicts %}<div>{{ start|date:'Y-m-d H:i' }} 至 {{ end|date:'Y-m-d H:i' }}</div>{% empty %}无{% endfor %}</td>
+			</tr>{% endfor %}</tbody>
+		</table></div>
+		{% endif %}
+	</details>
+	{% endif %}
+	<div class="schedule-layout{% if can_save or editing %} has-editor{% endif %}">
+		<section aria-labelledby="plans-title" class="schedule-list">
+			<div class="schedule-section-title"><h2 id="plans-title">排程列表</h2><span>{{ day|date:'Y-m-d' }} 至 {{ end_day|date:'Y-m-d' }}</span></div>
+			{% if can_delete and plans %}
+			<form method="post" action="{{ return_url }}" id="schedule-bulk-delete">
+				{% csrf_token %}
+				<div class="schedule-bulk-actions" hidden><span role="status">已选 <span id="schedule-bulk-count">0</span> 条</span><button type="submit" name="action" value="bulk_delete" class="schedule-button danger" disabled>批量取消</button></div>
+			{% endif %}
+			<div class="schedule-scroll"><table>
+				<thead><tr>{% if can_delete and plans %}<th scope="col" class="schedule-plan-select" hidden><input type="checkbox" id="schedule-bulk-all" aria-label="全选当前页"></th>{% endif %}<th scope="col">织机</th><th scope="col">班次</th><th scope="col">开机时间</th><th scope="col">停机时间</th>{% if can_manage %}<th scope="col">操作</th>{% endif %}</tr></thead>
+				<tbody>
+					{% for plan in plans %}<tr{% if plan.pk|stringformat:'s' == saved_plan %} id="saved-plan" class="selected"{% elif plan.pk == editing.pk %} class="selected"{% endif %}>
+						{% if can_delete %}<td class="schedule-plan-select" hidden><input type="checkbox" name="plan_ids" value="{{ plan.pk }}" aria-label="选择 {{ plan.line_name }} {{ plan.opentime|date:'Y-m-d H:i' }} 的排程"></td>{% endif %}
+						<th scope="row">{{ plan.line_name }}</th><td>{{ plan.shift }}</td><td>{{ plan.opentime|date:'Y-m-d H:i' }}</td><td>{{ plan.endtime|date:'Y-m-d H:i' }}</td>
+						{% if can_manage %}<td>
+							{% if can_edit %}
+							<button type="button" class="schedule-button secondary" data-quick-edit data-action="{{ return_url }}&amp;edit={{ plan.pk }}#schedule-editor" data-line="{{ plan.line_name }}" data-start="{{ plan.opentime|date:'Y-m-d\TH:i' }}" data-end="{{ plan.endtime|date:'Y-m-d\TH:i' }}" hidden>改时间</button>
+							{% endif %}
+							{% if can_delete %}
+							<button type="submit" form="schedule-single-delete" formaction="{{ return_url }}&amp;edit={{ plan.pk }}" class="schedule-button danger" data-single-delete="确认取消 {{ plan.line_name }} 于 {{ plan.opentime|date:'Y-m-d H:i' }} 开机的排程？" hidden>取消排程</button>
+							{% if not can_edit %}<a href="{{ return_url }}&amp;edit={{ plan.pk }}#schedule-editor" data-single-delete-fallback>取消排程</a>{% endif %}
+							{% endif %}
+						</td>{% endif %}
+					</tr>{% empty %}<tr><td class="schedule-empty" colspan="{{ can_manage|yesno:'5,4' }}">{% if selected_lines %}所选织机在此时间范围内暂无排程{% else %}所选范围暂无排程{% endif %}</td></tr>{% endfor %}
+				</tbody>
+			</table></div>
+			{% if can_delete and plans %}</form>{% endif %}
+			{% if plans %}
+			<nav class="schedule-pagination" aria-label="排程分页">
+				<span>第 {{ plans_page.start_index }} 至 {{ plans_page.end_index }} 条，共 {{ plans_page.paginator.count }} 条</span>
+				{% if plans_page.has_other_pages %}<div class="schedule-page-links">
+					{% if plans_page.has_previous %}<a href="{{ page_url }}&amp;page={{ plans_page.previous_page_number }}">上一页</a>{% endif %}
+					{% for number in page_numbers %}
+						{% if number == plans_page.number %}<span aria-current="page">{{ number }}</span>
+						{% elif number == plans_page.paginator.ELLIPSIS %}<span>{{ number }}</span>
+						{% else %}<a href="{{ page_url }}&amp;page={{ number }}" aria-label="第 {{ number }} 页">{{ number }}</a>{% endif %}
+					{% endfor %}
+					{% if plans_page.has_next %}<a href="{{ page_url }}&amp;page={{ plans_page.next_page_number }}">下一页</a>{% endif %}
+				</div>{% endif %}
+			</nav>
+			{% endif %}
+		</section>
+		{% if can_save or editing %}
+		<section class="schedule-editor" id="schedule-editor" aria-labelledby="editor-title">
+			<div class="schedule-section-title"><h2 id="editor-title">{% if editing %}编辑排程{% else %}新增排程{% endif %}</h2>{% if editing %}<a href="{{ return_url }}">返回列表</a>{% endif %}</div>
+			{% if editor_shift %}<div class="schedule-section-title"><span>{{ editor_day|date:'Y-m-d' }} · {{ editor_shift.shift }}</span></div>{% endif %}
+			{% if can_save %}<form method="post" action="{{ return_url }}{% if editing %}&amp;edit={{ editing.pk }}{% endif %}#schedule-editor">
+				{% csrf_token %}
+				{{ form.non_field_errors }}
+				<div class="schedule-times{% if not editing %} schedule-times-new{% endif %}">
+					{% if not editing %}
+					<div class="schedule-shift-field">{{ form.shift.label_tag }}{{ form.shift }}{{ form.shift.errors }}</div>
+					<div data-schedule-date{% if not form.use_shift_dates %} hidden{% endif %}>{{ form.openday.label_tag }}{{ form.openday }}{{ form.openday.errors }}</div>
+					<div data-schedule-date{% if not form.use_shift_dates %} hidden{% endif %}>{{ form.endday.label_tag }}{{ form.endday }}{{ form.endday.errors }}</div>
+					{% endif %}
+					<div data-schedule-time{% if form.use_shift_dates %} hidden{% endif %}>{{ form.opentime.label_tag }}{{ form.opentime }}{{ form.opentime.errors }}</div>
+					<div data-schedule-time{% if form.use_shift_dates %} hidden{% endif %}>{{ form.endtime.label_tag }}{{ form.endtime }}{{ form.endtime.errors }}</div>
+				</div>
+				<fieldset><legend>织机 <span>· {{ line_count }} 台</span></legend>
+					{{ form.lines.errors }}
+					{% if line_count %}<label class="schedule-search" for="schedule-search">搜索织机</label><input id="schedule-search" type="search" autocomplete="off" placeholder="例如 LOOM001">
+					{% if not editing %}<label hidden id="schedule-select-all-label"><input id="schedule-select-all" type="checkbox"> 全选全部织机</label>{% endif %}
+					<div class="schedule-lines">{% for line in form.lines %}<label>{{ line.tag }}<span>{{ line.choice_label }}</span></label>{% endfor %}</div>
+					<p id="schedule-no-match" class="schedule-empty" hidden>没有匹配的织机</p>
+					{% else %}<p class="schedule-empty">没有可用织机</p>{% endif %}
+				</fieldset>
+				<button class="schedule-button" type="submit" name="action" value="save"{% if not line_count %} disabled{% endif %}>保存排程</button>
+			</form>{% endif %}
+			{% if editing and can_delete %}<form method="post" class="schedule-delete" action="{{ return_url }}&amp;edit={{ editing.pk }}#schedule-editor">
+				{% csrf_token %}<details><summary>取消排程</summary><p>取消 {{ editing.line_name }} 的这条排程？</p><button class="schedule-button danger" type="submit" name="action" value="delete">确认取消</button></details>
+			</form>{% endif %}
+		</section>
+		{% endif %}
+	</div>
+	{% if can_delete and plans %}
+	<form method="post" id="schedule-single-delete" hidden>
+		{% csrf_token %}<input type="hidden" name="action" value="delete">
+	</form>
+	{% endif %}
+	{% if can_edit and plans %}
+	<dialog class="schedule-dialog" id="schedule-quick-edit" aria-labelledby="quick-edit-title">
+		<form method="post">
+			{% csrf_token %}
+			<h2 id="quick-edit-title">修改排程时间</h2>
+			<p data-quick-line></p><input type="hidden" name="lines"><input type="hidden" name="quick_edit" value="1">
+			<div class="schedule-times">
+				<label>开机时间<input type="datetime-local" name="opentime" required></label>
+				<label>停机时间<input type="datetime-local" name="endtime" required></label>
+			</div>
+			<div class="schedule-page-links"><button class="schedule-button" name="action" value="save">保存</button><button type="button" class="schedule-button secondary" data-quick-close>取消</button></div>
+		</form>
+	</dialog>
+	{% endif %}
+	{% endif %}
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/productiontime.js' %}?v=schedule-row-actions-1" defer></script>{% endblock %}

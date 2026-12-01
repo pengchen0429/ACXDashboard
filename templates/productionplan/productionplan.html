@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}生产计划达成率看板{% endblock %}
+{% block body_class %}productionplan-page{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{% static 'css/productionplan.css' %}?v=datetime-range-1">
+{% endblock %}
+
+{% block content %}
+<div id="productionplan" data-theme="light" data-trace-url="{% url 'productionplan-trace-output' %}">
+
+<!-- SECTION: topbar -->
+<header class="topbar">
+  <div class="brand">
+    <h1>生产计划达成率</h1>
+  </div>
+  <div class="tools">
+    <button class="btn" id="csv" type="button">导出 CSV</button>
+  </div>
+</header>
+
+<!-- SECTION: filters -->
+<section class="filters">
+  <div class="fgrid">
+    <div class="field"><label for="f-date1">开始日期时间</label><input id="f-date1" type="datetime-local" required aria-describedby="date-range-scope"></div>
+    <div class="field"><label for="f-date2">结束日期时间</label><input id="f-date2" type="datetime-local" required aria-describedby="date-range-scope"></div>
+    <div class="field"><label>PLANT</label><select id="f-plant"></select></div>
+    <div class="field"><label>PROCESS</label><select id="f-process"></select></div>
+    <div class="field"><label for="f-loom">LOOMTYPE</label><select id="f-loom"></select></div>
+    <div class="field"><label>MACHINE</label><select id="f-machine"></select></div>
+  </div>
+  <div class="fbar">
+    <div class="chips" id="chips"></div>
+    <button class="btn" id="reset">重置筛选</button>
+  </div>
+</section>
+
+<div class="plan-content">
+  <!-- SECTION: kpis -->
+  <section class="kpis" id="kpis"></section>
+
+  <div class="grid">
+    <!-- SECTION: gauges -->
+    <div class="card c4">
+      <div class="ch"><h3>达成率仪表</h3><span class="hint">达成率 = 追溯产出 / 计划产出</span></div>
+      <div class="cb">
+        <div class="gauges" id="gauges"></div>
+      </div>
+    </div>
+
+    <!-- SECTION: reasons -->
+    <div class="card c5">
+      <div class="ch"><h3>原因分析（追溯系统登记）</h3><span class="hint">按机台、产品、生产日统计</span></div>
+      <div class="cb"><div class="donut-row" id="donuts"></div></div>
+    </div>
+
+    <!-- SECTION: ranking -->
+    <div class="card c3">
+      <div class="ch"><h3>机台达成率排名</h3><span class="hint">Top 3 / Bottom 3</span></div>
+      <div class="cb"><div class="blist" id="rank"></div></div>
+    </div>
+
+    <!-- SECTION: trend -->
+    <div class="card c8">
+      <div class="ch"><h3>每日达成率趋势</h3><span class="hint hide-sm">生产日 08:30 起</span></div>
+      <div class="cb"><div id="trend"></div></div>
+    </div>
+
+    <!-- SECTION: alerts -->
+    <div class="card c4">
+      <div class="ch"><h3>低达成预警</h3><span class="hint" id="alertHint">—</span></div>
+      <div class="cb"><div class="alerts" id="alerts"></div></div>
+    </div>
+
+    <!-- SECTION: table -->
+    <div class="card c12">
+      <div class="ch"><h3>生产单元 / 机台明细</h3><span class="hint" id="rowHint">—</span></div>
+      <div class="tscroll">
+        <table id="tbl">
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+          <tfoot id="tfoot"></tfoot>
+        </table>
+      </div>
+      <div class="empty" id="empty" role="status" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- SECTION: drawer -->
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dh">
+    <div><h3 id="dTitle">—</h3><div class="meta" id="dMeta"></div></div>
+    <button class="btn icon" id="dClose">✕</button>
+  </div>
+  <div class="db" id="dBody"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/productionplan.js' %}?v=datetime-range-1"></script>
+{% endblock %}

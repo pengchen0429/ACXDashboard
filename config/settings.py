@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'apps.dispatch',
     'apps.complaint',
     'apps.dyecontrol',
+    'apps.productionplan',
 ]
 
 MIDDLEWARE = [

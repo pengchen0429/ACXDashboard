@@ -12,6 +12,7 @@ class PageAccess(models.Model):
             ("view_analytics", "Can view analytics"),
             ("view_briefing", "Can view briefing"),
             ("view_equipment", "Can view equipment"),
+            ("view_dyecontrol", "Can view dye control"),
             ("view_dpmu", "Can view dpmu"),
             ("manage_settings", "Can manage settings"),
             ("manage_users", "Can manage users"),
