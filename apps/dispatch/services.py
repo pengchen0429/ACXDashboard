@@ -49,11 +49,12 @@ def fetch_dispatch_records(start, end, *, site):
 	sites = (site,) if isinstance(site, str) else tuple(dict.fromkeys(site))
 	if not sites or any(value not in ('ACX', 'CNX') for value in sites):
 		raise ValueError('select at least one valid site: ACX or CNX')
-	server_sites = ['china^' + str(getattr(settings, 'L2L_SITE_' + value)) for value in sites]
+	server_sites = {'china^' + str(getattr(settings, 'L2L_SITE_' + value)): value for value in sites}
 	site_placeholders = ', '.join(['%s'] * len(server_sites))
-	return fetch_all(f'''
+	rows = fetch_all(f'''
 WITH dispatches AS (
 	SELECT
+		"SERVER_SITE_NAME" AS factory,
 		CONVERT_TIMEZONE(%s, 'Asia/Shanghai', TRY_TO_TIMESTAMP_NTZ("reported")) AS reported_at,
 		COALESCE(TRIM("areacode"), '') AS area,
 		COALESCE(TRIM("createdby"), '') AS submitter,
@@ -71,13 +72,16 @@ WITH dispatches AS (
 		AND {ACTIVE_DISPATCH_AREA_FILTER_SQL}
 		AND {ACTIVE_DISPATCH_TYPE_FILTER_SQL}
 )
-SELECT TO_CHAR(reported_at, 'YYYY-MM') AS "month", area AS "area",
+SELECT TO_CHAR(reported_at, 'YYYY-MM') AS "month", factory AS "factory", area AS "area",
 	submitter AS "submitter", dispatch_type AS "type", line AS "line", status AS "status", COUNT(*) AS "count"
 FROM dispatches
 WHERE reported_at >= %s AND reported_at < %s
-GROUP BY TO_CHAR(reported_at, 'YYYY-MM'), area, submitter, dispatch_type, line, status
+GROUP BY TO_CHAR(reported_at, 'YYYY-MM'), factory, area, submitter, dispatch_type, line, status
 ''', [settings.SNOWFLAKE_DISPATCH_TIME_ZONE, *server_sites,
 		start.replace(tzinfo=None), end.replace(tzinfo=None)])
+	for row in rows:
+		row['factory'] = server_sites[row['factory']]
+	return rows
 
 
 def get_dispatch_details(start, end, *, site, areas=(), technicians=(), dispatchtypes=(), limit=None, offset=0):
@@ -155,7 +159,8 @@ def get_dispatch_summary(start, end, *, site, areas=(), technicians=(), dispatch
 		months[row['month']]['closed'] += count if row['status'] == 'CLOSED' else 0
 		types[row['type'] or '未指定'] += count
 		lines[row['line'] or '未指定'] += count
-		area = area_counts.setdefault(row['area'] or '未指定', {'OPEN': 0, 'IN WORK': 0, 'CLOSED': 0})
+		area_key = (row['area'] or '未指定', row['factory'])
+		area = area_counts.setdefault(area_key, {'OPEN': 0, 'IN WORK': 0, 'CLOSED': 0})
 		area[row['status']] += count
 	total = sum(counts.values())
 	return {
@@ -165,5 +170,6 @@ def get_dispatch_summary(start, end, *, site, areas=(), technicians=(), dispatch
 		'trend': [{'month': month, **values} for month, values in months.items()],
 		'types': [{'name': name, 'value': count} for name, count in sorted(types.items())],
 		'lines': [{'name': name, 'value': count} for name, count in sorted(lines.items())],
-		'areas': [{'name': name, **values} for name, values in sorted(area_counts.items())],
+		'areas': [{'name': name, 'factory': factory, **values}
+			for (name, factory), values in sorted(area_counts.items())],
 	}

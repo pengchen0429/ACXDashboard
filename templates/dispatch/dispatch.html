@@ -5,7 +5,7 @@
 {% block body_class %}dispatch-page{% endblock %}
 {% block main_class %}main-content dispatch-content{% endblock %}
 {% block head_extra %}
-<link rel="stylesheet" href="{% static 'css/dispatch.css' %}?v=records-line-1">
+<link rel="stylesheet" href="{% static 'css/dispatch.css' %}?v=chart-expand-1">
 <script src="{% static 'js/echarts.min.js' %}"></script>
 {% endblock %}
 
@@ -119,14 +119,28 @@
       <div class="chart-box" id="chartLine" data-chart="true"></div>
     </div>
     <div class="chart-card">
-      <div class="chart-card-title">类型分布</div>
+      <div class="chart-card-heading">
+        <div class="chart-card-title">类型分布</div>
+        <button type="button" class="dispatch-chart-button" data-expand-chart="chartType" aria-label="放大类型分布" aria-haspopup="dialog" aria-controls="dispatchChartDialog" title="放大图表">&#x26F6;</button>
+      </div>
       <div class="chart-box" id="chartType" data-chart="true"></div>
     </div>
     <div class="chart-card wide">
-      <div class="chart-card-title">各区域 Dispatch 统计（堆叠）</div>
+      <div class="chart-card-heading">
+        <div class="chart-card-title">各区域 Dispatch 统计（堆叠）</div>
+        <button type="button" class="dispatch-chart-button" data-expand-chart="chartArea" aria-label="放大各区域 Dispatch 统计" aria-haspopup="dialog" aria-controls="dispatchChartDialog" title="放大图表">&#x26F6;</button>
+      </div>
       <div class="chart-box" id="chartArea" data-chart="true"></div>
     </div>
   </div>
+  <dialog class="dispatch-chart-dialog" id="dispatchChartDialog" aria-labelledby="dispatchChartDialogTitle">
+    <div class="dispatch-chart-panel">
+      <div class="chart-card-heading">
+        <h2 class="chart-card-title" id="dispatchChartDialogTitle"></h2>
+        <button type="button" class="dispatch-chart-button" id="dispatchChartDialogClose" aria-label="关闭放大图表" title="关闭" autofocus>&times;</button>
+      </div>
+    </div>
+  </dialog>
 
   <section class="records-section" aria-labelledby="recordsTitle" id="dispatchRecords" aria-busy="false">
     <div class="table-header">
@@ -152,5 +166,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/dispatch.js' %}?v=records-line-1"></script>
+<script src="{% static 'js/dispatch.js' %}?v=chart-expand-1"></script>
 {% endblock %}

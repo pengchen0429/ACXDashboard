@@ -469,6 +469,7 @@ function renderCharts() {
   /* 区域堆叠柱状 */
   var areaData = { OPEN: [], 'IN WORK': [], CLOSED: [] };
   var areaRows = summary ? summary.areas : [];
+  var areaLabels = areaRows.map(function(row) { return row.factory + ' · ' + row.name; });
   areaRows.forEach(function(row) {
     Object.keys(areaData).forEach(function(status) { areaData[status].push(row[status]); });
   });
@@ -477,7 +478,7 @@ function renderCharts() {
     tooltip: Object.assign({ trigger: 'axis' }, tooltipStyle()),
     legend: { bottom: 0, left: 'center', itemWidth: 10, itemHeight: 8, itemGap: 6, textStyle: { color: '#6b7b8d', fontSize: 10 } },
     grid: { top: '10%', bottom: '16%', left: '5%', right: '4%', containLabel: true },
-    xAxis: { type: 'category', data: areaRows.map(function(row) { return row.name; }), axisLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } }, axisLabel: { color: '#a0b4c8', fontSize: 11, interval: 0, width: 100, overflow: 'truncate' } },
+    xAxis: { type: 'category', data: areaLabels, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } }, axisLabel: { color: '#a0b4c8', fontSize: 11, interval: 0, width: 100, overflow: 'truncate', hideOverlap: true } },
     yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.04)' } }, axisLabel: { color: '#6b7b8d', fontSize: 11 } },
     series: [
       { name: 'OPEN', type: 'bar', stack: 's', barMaxWidth: 20, data: areaData.OPEN, itemStyle: { color: '#ff4d4f' } },
@@ -488,8 +489,8 @@ function renderCharts() {
     media: [{ query: { maxWidth: 360 }, option: {
       grid: { top: 4, bottom: 22, left: 0, right: 4, containLabel: true },
       xAxis: { type: 'value', data: [], splitNumber: 2, axisLabel: { fontSize: 10, rotate: 0, hideOverlap: true } },
-      yAxis: { type: 'category', data: areaRows.map(function(row) { return row.name; }),
-        splitLine: { show: false }, axisLabel: { width: 64, overflow: 'truncate', fontSize: 10, interval: 0 } }
+      yAxis: { type: 'category', data: areaLabels,
+        splitLine: { show: false }, axisLabel: { width: 92, overflow: 'truncate', fontSize: 10, interval: 0, hideOverlap: true } }
     } }]
   }, true);
 }
@@ -497,6 +498,52 @@ function renderCharts() {
 function renderAll() {
   renderStats(); renderCharts(); renderDetails();
   document.getElementById('btnExport').disabled = !summary || exporting;
+}
+
+function bindChartExpansion() {
+  var dialog = document.getElementById('dispatchChartDialog');
+  var panel = dialog.querySelector('.dispatch-chart-panel');
+  var title = document.getElementById('dispatchChartDialogTitle');
+  var expanded = null;
+
+  function restoreChart() {
+    if (dialog.open || !expanded) return;
+    var previous = expanded;
+    expanded = null;
+    previous.card.append(previous.element);
+    document.body.classList.remove('dispatch-chart-open');
+    charts[previous.element.id].resize();
+    previous.button.focus({ preventScroll: true });
+  }
+
+  function closeChart() {
+    if (dialog.open) dialog.close();
+    restoreChart();
+  }
+
+  document.querySelectorAll('[data-expand-chart]').forEach(function(button) {
+    button.addEventListener('click', function() {
+      if (dialog.open) return;
+      var element = document.getElementById(button.dataset.expandChart);
+      var card = element.parentElement;
+      expanded = { element: element, card: card, button: button };
+      title.textContent = card.querySelector('.chart-card-title').textContent;
+      panel.append(element);
+      document.body.classList.add('dispatch-chart-open');
+      dialog.showModal();
+      charts[element.id].resize();
+    });
+  });
+  document.getElementById('dispatchChartDialogClose').addEventListener('click', closeChart);
+  dialog.addEventListener('close', restoreChart);
+  dialog.addEventListener('keydown', function(event) {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    closeChart();
+  });
+  dialog.addEventListener('click', function(event) {
+    if (event.target === dialog) closeChart();
+  });
 }
 
 document.getElementById('btnQuery').addEventListener('click', doQuery);
@@ -510,6 +557,7 @@ window.addEventListener('resize', function() {
 });
 
 renderAll();
+bindChartExpansion();
 loadFilterOptions();
 
 var chartResizeObserver = new ResizeObserver(function(entries) {
