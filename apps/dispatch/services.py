@@ -159,7 +159,7 @@ def get_dispatch_summary(start, end, *, site, areas=(), technicians=(), dispatch
 		months[row['month']]['closed'] += count if row['status'] == 'CLOSED' else 0
 		types[row['type'] or '未指定'] += count
 		lines[row['line'] or '未指定'] += count
-		area_key = (row['area'] or '未指定', row['factory'])
+		area_key = (row['month'], row['area'] or '未指定', row['factory'])
 		area = area_counts.setdefault(area_key, {'OPEN': 0, 'IN WORK': 0, 'CLOSED': 0})
 		area[row['status']] += count
 	total = sum(counts.values())
@@ -170,6 +170,6 @@ def get_dispatch_summary(start, end, *, site, areas=(), technicians=(), dispatch
 		'trend': [{'month': month, **values} for month, values in months.items()],
 		'types': [{'name': name, 'value': count} for name, count in sorted(types.items())],
 		'lines': [{'name': name, 'value': count} for name, count in sorted(lines.items())],
-		'areas': [{'name': name, 'factory': factory, **values}
-			for (name, factory), values in sorted(area_counts.items())],
+		'areas': [{'month': month, 'name': name, 'factory': factory, **values}
+			for (month, name, factory), values in sorted(area_counts.items())],
 	}

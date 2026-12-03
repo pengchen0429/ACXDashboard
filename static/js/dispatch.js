@@ -414,6 +414,69 @@ function initChart(id) {
   return charts[id];
 }
 
+function renderAreaChart(months, rows) {
+  var statusColors = { OPEN: '#ff4d4f', 'IN WORK': '#ffaa00', CLOSED: '#00ffa3' };
+  var statuses = Object.keys(statusColors);
+  var groups = new Map();
+  rows.forEach(function(row) {
+    var group = row.factory + ' · ' + row.name;
+    if (!groups.has(group)) groups.set(group, new Map());
+    groups.get(group).set(row.month, row);
+  });
+  var groupNames = Array.from(groups.keys()).sort();
+  var chart = initChart('chartArea');
+  var element = chart.getDom();
+  var monthWidth = Math.max(70, groupNames.length * 82);
+  element.style.minWidth = groups.size ? (monthWidth + 52) + 'px' : '';
+  chart.resize();
+  var visibleMonths = Math.max(1, Math.floor((chart.getWidth() - 52) / monthWidth));
+  var scrollMonths = groups.size > 0 && months.length > visibleMonths;
+
+  function makeSeries(selected) {
+    var series = [];
+    groupNames.forEach(function(group) {
+      var monthly = groups.get(group);
+      statuses.forEach(function(status) {
+        series.push({
+          name: status, type: 'bar', stack: group, barMaxWidth: 42, barCategoryGap: '18%',
+          itemStyle: { color: statusColors[status] },
+          data: months.map(function(month) {
+            var row = monthly.get(month);
+            if (!row || !row[status]) return null;
+            var visible = statuses.filter(function(key) { return row[key] > 0 && selected[key] !== false; });
+            var point = { value: row[status], row: row };
+            if (status === visible[visible.length - 1]) {
+              var total = visible.reduce(function(sum, key) { return sum + row[key]; }, 0);
+              point.label = { show: true, position: 'top', distance: 3, fontSize: 11, color: '#526174',
+                formatter: total + '\n' + group, width: 76, overflow: 'truncate' };
+            }
+            return point;
+          })
+        });
+      });
+    });
+    return series;
+  }
+
+  chart.setOption({
+    tooltip: Object.assign({ trigger: 'item', formatter: function(point) {
+      var row = point.data.row;
+      return [row.month + '  ' + row.factory + ' · ' + row.name]
+        .concat(statuses.map(function(status) { return status + ': ' + row[status]; }),
+          '总数: ' + (row.OPEN + row['IN WORK'] + row.CLOSED)).join('\n');
+    } }, tooltipStyle()),
+    legend: { bottom: 0, itemWidth: 10, itemHeight: 8, itemGap: 6, textStyle: { color: '#6b7b8d', fontSize: 10 } },
+    grid: { top: 40, bottom: scrollMonths ? 53 : 24, left: 4, right: 6, containLabel: true },
+    xAxis: { type: 'category', data: months, axisLabel: { color: '#6b7b8d', fontSize: 11, hideOverlap: true } },
+    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#6b7b8d', fontSize: 10 } },
+    dataZoom: scrollMonths ? [{ type: 'slider', xAxisIndex: 0, bottom: 22, height: 15, showDetail: false,
+      showDataShadow: false, startValue: 0, endValue: visibleMonths - 1, zoomLock: true }] : [],
+    series: makeSeries({})
+  }, true);
+  chart.off('legendselectchanged');
+  chart.on('legendselectchanged', function(event) { chart.setOption({ series: makeSeries(event.selected) }); });
+}
+
 function renderCharts() {
   /* 趋势：按月 提交数 / 关闭数 */
   var trend = summary ? summary.trend : [];
@@ -466,33 +529,7 @@ function renderCharts() {
     } }]
   }, true);
 
-  /* 区域堆叠柱状 */
-  var areaData = { OPEN: [], 'IN WORK': [], CLOSED: [] };
-  var areaRows = summary ? summary.areas : [];
-  var areaLabels = areaRows.map(function(row) { return row.factory + ' · ' + row.name; });
-  areaRows.forEach(function(row) {
-    Object.keys(areaData).forEach(function(status) { areaData[status].push(row[status]); });
-  });
-  initChart('chartArea').setOption({
-    baseOption: {
-    tooltip: Object.assign({ trigger: 'axis' }, tooltipStyle()),
-    legend: { bottom: 0, left: 'center', itemWidth: 10, itemHeight: 8, itemGap: 6, textStyle: { color: '#6b7b8d', fontSize: 10 } },
-    grid: { top: '10%', bottom: '16%', left: '5%', right: '4%', containLabel: true },
-    xAxis: { type: 'category', data: areaLabels, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } }, axisLabel: { color: '#a0b4c8', fontSize: 11, interval: 0, width: 100, overflow: 'truncate', hideOverlap: true } },
-    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.04)' } }, axisLabel: { color: '#6b7b8d', fontSize: 11 } },
-    series: [
-      { name: 'OPEN', type: 'bar', stack: 's', barMaxWidth: 20, data: areaData.OPEN, itemStyle: { color: '#ff4d4f' } },
-      { name: 'IN WORK', type: 'bar', stack: 's', data: areaData['IN WORK'], itemStyle: { color: '#ffaa00' } },
-      { name: 'CLOSED', type: 'bar', stack: 's', data: areaData.CLOSED, itemStyle: { color: '#00ffa3', borderRadius: [4,4,0,0] } }
-    ]
-    },
-    media: [{ query: { maxWidth: 360 }, option: {
-      grid: { top: 4, bottom: 22, left: 0, right: 4, containLabel: true },
-      xAxis: { type: 'value', data: [], splitNumber: 2, axisLabel: { fontSize: 10, rotate: 0, hideOverlap: true } },
-      yAxis: { type: 'category', data: areaLabels,
-        splitLine: { show: false }, axisLabel: { width: 92, overflow: 'truncate', fontSize: 10, interval: 0, hideOverlap: true } }
-    } }]
-  }, true);
+  renderAreaChart(dates, summary ? summary.areas : []);
 }
 
 function renderAll() {
@@ -510,7 +547,7 @@ function bindChartExpansion() {
     if (dialog.open || !expanded) return;
     var previous = expanded;
     expanded = null;
-    previous.card.append(previous.element);
+    previous.card.append(previous.content);
     document.body.classList.remove('dispatch-chart-open');
     charts[previous.element.id].resize();
     previous.button.focus({ preventScroll: true });
@@ -525,10 +562,11 @@ function bindChartExpansion() {
     button.addEventListener('click', function() {
       if (dialog.open) return;
       var element = document.getElementById(button.dataset.expandChart);
-      var card = element.parentElement;
-      expanded = { element: element, card: card, button: button };
+      var content = element.closest('.dispatch-area-viewport') || element;
+      var card = content.parentElement;
+      expanded = { element: element, content: content, card: card, button: button };
       title.textContent = card.querySelector('.chart-card-title').textContent;
-      panel.append(element);
+      panel.append(content);
       document.body.classList.add('dispatch-chart-open');
       dialog.showModal();
       charts[element.id].resize();

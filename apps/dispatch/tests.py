@@ -190,7 +190,9 @@ class DispatchSnowflakeTests(SimpleTestCase):
 		data = get_dispatch_summary(self.start, self.end, site='ACX', areas=['A'],
 			technicians=['Alice', 'Bob'], dispatchtypes=['Safety'])
 		self.assertEqual(data['stats']['total'], 3)
-		self.assertEqual(data['areas'], [{'name': 'A', 'factory': 'ACX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 2}])
+		self.assertEqual(data['areas'], [
+			{'month': '2026-11', 'name': 'A', 'factory': 'ACX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 2},
+		])
 		self.assertEqual(data['options']['technicians'], ['Alice', 'Bob', 'Carol'])
 
 	def test_area_rules_apply_to_options_summary_and_detail_export(self):
@@ -255,21 +257,25 @@ class DispatchSnowflakeTests(SimpleTestCase):
 		self.fetch.assert_called_once()
 		self.assertEqual(self.fetch.call_args.args[1][1:3], ['china^907371', 'china^928261'])
 
-	def test_area_chart_keeps_same_area_separate_for_each_factory(self):
+	def test_area_chart_keeps_same_area_separate_by_month_and_factory(self):
 		self.database.execute("INSERT INTO area_fixture VALUES ('china^928261', 'A', 'true', 'operator')")
-		self.database.execute('''INSERT INTO dispatches
+		self.database.executemany('''INSERT INTO dispatches
 			(SERVER_SITE_NAME, reported, areacode, createdby, dispatchtypecode)
-			VALUES ('china^928261', '2026-11-02T00:00:00', 'A', 'Bob', 'Safety')''')
+			VALUES (?, ?, 'A', 'Bob', 'Safety')''', [
+			('china^928261', '2026-11-02T00:00:00'),
+			('china^907371', '2026-12-02T00:00:00'),
+		])
 		response = self.client.get(reverse('dispatch-data'), {
-			'site': ['ACX', 'CNX'], 'start': '2026-11-01', 'end': '2026-11-30', 'area': 'A',
+			'site': ['ACX', 'CNX'], 'start': '2026-11-01', 'end': '2026-12-31', 'area': 'A',
 		})
 		self.assertEqual(response.status_code, 200)
 		data = response.json()
 		self.assertEqual(data['areas'], [
-			{'name': 'A', 'factory': 'ACX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 2},
-			{'name': 'A', 'factory': 'CNX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 0},
+			{'month': '2026-11', 'name': 'A', 'factory': 'ACX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 2},
+			{'month': '2026-11', 'name': 'A', 'factory': 'CNX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 0},
+			{'month': '2026-12', 'name': 'A', 'factory': 'ACX', 'OPEN': 1, 'IN WORK': 0, 'CLOSED': 0},
 		])
-		self.assertEqual(data['stats']['total'], 4)
+		self.assertEqual(data['stats']['total'], 5)
 
 	def test_invalid_or_empty_sites_do_not_query(self):
 		for sites in ([], [''], ['ACX', 'other']):
@@ -459,14 +465,14 @@ class DispatchPageTests(SimpleTestCase):
 		self.assertContains(response, 'Dispatch查询')
 		self.assertContains(response, '<a class="nav-item active" href="/dispatch/" data-page="dispatch" aria-current="page">')
 		self.assertContains(response, '<details class="nav-group" open>', count=2)
-		self.assertContains(response, '/static/js/dispatch.js?v=chart-expand-1')
+		self.assertContains(response, '/static/js/dispatch.js?v=monthly-area-1')
 		self.assertContains(response, 'data-expand-chart=', count=2)
 		self.assertContains(response, 'data-expand-chart="chartType"')
 		self.assertContains(response, 'data-expand-chart="chartArea"')
 		self.assertContains(response, 'id="dispatchChartDialog"')
 		self.assertContains(response, 'id="chartLine"')
 		self.assertNotContains(response, 'id="chartStatus"')
-		self.assertContains(response, '/static/css/dispatch.css?v=chart-expand-1')
+		self.assertContains(response, '/static/css/dispatch.css?v=monthly-area-1')
 		self.assertContains(response, '<th scope="col">产线</th>')
 		self.assertContains(response, 'type="datetime-local" step="60"', count=2)
 		self.assertContains(response, '<th scope="col">描述</th>')
