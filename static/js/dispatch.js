@@ -414,33 +414,41 @@ function initChart(id) {
   return charts[id];
 }
 
-function renderAreaChart(months, rows) {
+var areaMonth = document.getElementById('dispatchAreaMonth');
+var areaRegion = document.getElementById('dispatchAreaRegion');
+
+function renderAreaChart() {
+  var months = summary ? summary.trend.map(function(row) { return row.month; }) : [];
+  var rows = summary ? summary.areas : [];
+  var month = areaMonth.value;
+  var region = areaRegion.value;
+  document.getElementById('dispatchAreaRegionControl').hidden = !!month;
   var siteColors = {
     ACX: { OPEN: '#184a91', 'IN WORK': '#3478c5', CLOSED: '#91bff0' },
     CNX: { OPEN: '#923709', 'IN WORK': '#ce601a', CLOSED: '#f5ae69' }
   };
   var statuses = Object.keys(siteColors.ACX);
-  var monthlyAreas = new Map();
+  var grouped = new Map();
   var factories = new Set();
   rows.forEach(function(row) {
     factories.add(row.factory);
-    if (!monthlyAreas.has(row.month)) monthlyAreas.set(row.month, new Map());
-    var areas = monthlyAreas.get(row.month);
-    if (!areas.has(row.name)) areas.set(row.name, new Map());
-    areas.get(row.name).set(row.factory, row);
+    if (month ? row.month !== month : region && row.name !== region) return;
+    var key = month ? row.name : row.month;
+    if (!grouped.has(key)) grouped.set(key, new Map());
+    var bySite = grouped.get(key);
+    if (!bySite.has(row.factory)) {
+      bySite.set(row.factory, Object.assign({}, row, { name: month || region ? row.name : '全部所选区域' }));
+    } else {
+      var totals = bySite.get(row.factory);
+      statuses.forEach(function(status) { totals[status] += row[status]; });
+    }
   });
   var sites = Object.keys(siteColors).filter(function(site) { return factories.has(site); });
-  var categories = [];
-  months.forEach(function(month) {
-    var areas = monthlyAreas.get(month);
-    if (!areas) return;
-    Array.from(areas.keys()).sort().forEach(function(name, index) {
-      categories.push({ rows: areas.get(name), label: (index === 0 ? month : '') + '\n' + name });
-    });
-  });
+  var categories = month ? Array.from(grouped.keys()).sort() : months;
   var chart = initChart('chartArea');
+  chart.resize();
   var availableWidth = chart.getWidth();
-  var visibleCategories = Math.max(1, Math.floor((availableWidth - 64) / 88));
+  var visibleCategories = Math.max(1, Math.floor((availableWidth - 52) / (month ? 88 : 56)));
   var needsZoom = categories.length > visibleCategories;
 
   function makeSeries(selected) {
@@ -449,8 +457,9 @@ function renderAreaChart(months, rows) {
         return {
           name: site + ' · ' + status, type: 'bar', stack: site, barMaxWidth: 30, barGap: '14%', barCategoryGap: '24%',
           itemStyle: { color: siteColors[site][status] },
+          cursor: month ? 'default' : 'pointer',
           data: categories.map(function(category) {
-            var row = category.rows.get(site);
+            var row = grouped.get(category)?.get(site);
             if (!row || !row[status]) return null;
             var visible = statuses.filter(function(key) {
               return row[key] > 0 && selected[site + ' · ' + key] !== false;
@@ -477,11 +486,13 @@ function renderAreaChart(months, rows) {
     } }, tooltipStyle()),
     legend: { type: 'scroll', bottom: 0, left: 'center', itemWidth: 10, itemHeight: 8, itemGap: 10, pageIconSize: 10,
       textStyle: { color: '#6b7b8d', fontSize: 10 } },
-    grid: { top: 32, bottom: needsZoom ? 58 : 36, left: 4, right: 8, containLabel: true },
-    xAxis: { type: 'category', data: categories.map(function(category) { return category.label; }),
+    graphic: grouped.size ? [] : [{ type: 'text', left: 'center', top: 'middle', silent: true,
+      style: { text: summary ? '该视图暂无 Dispatch 记录' : '尚无查询结果', fill: '#526174', fontSize: 13 } }],
+    grid: { top: 24, bottom: needsZoom ? 49 : 26, left: 4, right: 8, containLabel: true },
+    xAxis: { type: 'category', data: categories, show: !!categories.length,
       axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(82,97,116,0.22)' } },
-      axisLabel: { color: '#6b7b8d', fontSize: 10, lineHeight: 15, width: 80, overflow: 'truncate', interval: 0, hideOverlap: true } },
-    yAxis: { type: 'value', minInterval: 1, splitNumber: 4,
+      axisLabel: { color: '#6b7b8d', fontSize: 10, width: month ? 80 : 54, overflow: 'truncate', interval: 0, hideOverlap: true } },
+    yAxis: { type: 'value', show: !!grouped.size, minInterval: 1, splitNumber: 4,
       splitLine: { lineStyle: { color: 'rgba(82,97,116,0.10)' } },
       axisLabel: { color: '#6b7b8d', fontSize: 10 } },
     dataZoom: needsZoom ? [{ type: 'slider', xAxisIndex: 0, bottom: 24, height: 14, showDetail: false,
@@ -490,6 +501,13 @@ function renderAreaChart(months, rows) {
   }, true);
   chart.off('legendselectchanged');
   chart.on('legendselectchanged', function(event) { chart.setOption({ series: makeSeries(event.selected) }); });
+  chart.off('click');
+  if (!month) chart.on('click', 'series.bar', function(point) {
+    if (!point.data?.row) return;
+    areaMonth.value = point.data.row.month;
+    renderAreaChart();
+    areaMonth.focus({ preventScroll: true });
+  });
 }
 
 function renderCharts() {
@@ -544,7 +562,12 @@ function renderCharts() {
     } }]
   }, true);
 
-  renderAreaChart(dates, summary ? summary.areas : []);
+  var areas = summary ? Array.from(new Set(summary.areas.map(function(row) { return row.name; }))).sort() : [];
+  areaMonth.replaceChildren(new Option('全范围按月', ''), ...dates.map(function(month) { return new Option(month, month); }));
+  areaMonth.disabled = !dates.length;
+  areaRegion.replaceChildren(new Option('全部所选区域', ''), ...areas.map(function(area) { return new Option(area, area); }));
+  areaRegion.disabled = !areas.length;
+  renderAreaChart();
 }
 
 function renderAll() {
@@ -564,7 +587,8 @@ function bindChartExpansion() {
     expanded = null;
     previous.card.append(previous.content);
     document.body.classList.remove('dispatch-chart-open');
-    charts[previous.element.id].resize();
+    if (previous.element.id === 'chartArea') renderAreaChart();
+    else charts[previous.element.id].resize();
     previous.button.focus({ preventScroll: true });
   }
 
@@ -584,7 +608,8 @@ function bindChartExpansion() {
       panel.append(content);
       document.body.classList.add('dispatch-chart-open');
       dialog.showModal();
-      charts[element.id].resize();
+      if (element.id === 'chartArea') renderAreaChart();
+      else charts[element.id].resize();
     });
   });
   document.getElementById('dispatchChartDialogClose').addEventListener('click', closeChart);
@@ -599,6 +624,8 @@ function bindChartExpansion() {
   });
 }
 
+areaMonth.addEventListener('change', renderAreaChart);
+areaRegion.addEventListener('change', renderAreaChart);
 document.getElementById('btnQuery').addEventListener('click', doQuery);
 document.getElementById('btnReset').addEventListener('click', doReset);
 document.getElementById('btnExport').addEventListener('click', doExport);
@@ -606,7 +633,10 @@ document.getElementById('recordsPrevious').addEventListener('click', function() 
 document.getElementById('recordsNext').addEventListener('click', function() { loadDetails(details.page + 1); });
 document.getElementById('recordsRetry').addEventListener('click', function() { loadDetails(details.target); });
 window.addEventListener('resize', function() {
-  Object.keys(charts).forEach(function(k) { if (charts[k]) charts[k].resize(); });
+  Object.keys(charts).forEach(function(id) {
+    if (id === 'chartArea') renderAreaChart();
+    else charts[id].resize();
+  });
 });
 
 renderAll();

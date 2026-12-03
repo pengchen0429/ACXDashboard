@@ -5,7 +5,7 @@
 {% block body_class %}dispatch-page{% endblock %}
 {% block main_class %}main-content dispatch-content{% endblock %}
 {% block head_extra %}
-<link rel="stylesheet" href="{% static 'css/dispatch.css' %}?v=monthly-area-2">
+<link rel="stylesheet" href="{% static 'css/dispatch.css' %}?v=monthly-area-4">
 <script src="{% static 'js/echarts.min.js' %}"></script>
 {% endblock %}
 
@@ -130,7 +130,11 @@
         <div class="chart-card-title">各区域 Dispatch 统计（堆叠）</div>
         <button type="button" class="dispatch-chart-button" data-expand-chart="chartArea" aria-label="放大各区域 Dispatch 统计" aria-haspopup="dialog" aria-controls="dispatchChartDialog" title="放大图表">&#x26F6;</button>
       </div>
-      <div class="dispatch-area-viewport" tabindex="0" role="region" aria-label="各区域月度 Dispatch 统计">
+      <div class="dispatch-area-viewport" role="region" aria-label="各区域月度 Dispatch 统计">
+        <div class="dispatch-area-controls">
+          <label>月份 <select id="dispatchAreaMonth" disabled><option value="">全范围按月</option></select></label>
+          <label id="dispatchAreaRegionControl">区域 <select id="dispatchAreaRegion" disabled><option value="">全部所选区域</option></select></label>
+        </div>
         <div class="chart-box" id="chartArea" data-chart="true"></div>
       </div>
     </div>
@@ -168,5 +172,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/dispatch.js' %}?v=monthly-area-3"></script>
+<script src="{% static 'js/dispatch.js' %}?v=monthly-area-4"></script>
 {% endblock %}
