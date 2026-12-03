@@ -415,47 +415,57 @@ function initChart(id) {
 }
 
 function renderAreaChart(months, rows) {
-  var statusColors = { OPEN: '#ff4d4f', 'IN WORK': '#ffaa00', CLOSED: '#00ffa3' };
-  var statuses = Object.keys(statusColors);
-  var groups = new Map();
+  var siteColors = {
+    ACX: { OPEN: '#184a91', 'IN WORK': '#3478c5', CLOSED: '#91bff0' },
+    CNX: { OPEN: '#923709', 'IN WORK': '#ce601a', CLOSED: '#f5ae69' }
+  };
+  var statuses = Object.keys(siteColors.ACX);
+  var monthlyAreas = new Map();
+  var factories = new Set();
   rows.forEach(function(row) {
-    var group = row.factory + ' · ' + row.name;
-    if (!groups.has(group)) groups.set(group, new Map());
-    groups.get(group).set(row.month, row);
+    factories.add(row.factory);
+    if (!monthlyAreas.has(row.month)) monthlyAreas.set(row.month, new Map());
+    var areas = monthlyAreas.get(row.month);
+    if (!areas.has(row.name)) areas.set(row.name, new Map());
+    areas.get(row.name).set(row.factory, row);
   });
-  var groupNames = Array.from(groups.keys()).sort();
+  var sites = Object.keys(siteColors).filter(function(site) { return factories.has(site); });
+  var categories = [];
+  months.forEach(function(month) {
+    var areas = monthlyAreas.get(month);
+    if (!areas) return;
+    Array.from(areas.keys()).sort().forEach(function(name, index) {
+      categories.push({ rows: areas.get(name), label: (index === 0 ? month : '') + '\n' + name });
+    });
+  });
   var chart = initChart('chartArea');
-  var element = chart.getDom();
-  var monthWidth = Math.max(70, groupNames.length * 82);
-  element.style.minWidth = groups.size ? (monthWidth + 52) + 'px' : '';
-  chart.resize();
-  var visibleMonths = Math.max(1, Math.floor((chart.getWidth() - 52) / monthWidth));
-  var scrollMonths = groups.size > 0 && months.length > visibleMonths;
+  var availableWidth = chart.getWidth();
+  var visibleCategories = Math.max(1, Math.floor((availableWidth - 64) / 88));
+  var needsZoom = categories.length > visibleCategories;
 
   function makeSeries(selected) {
-    var series = [];
-    groupNames.forEach(function(group) {
-      var monthly = groups.get(group);
-      statuses.forEach(function(status) {
-        series.push({
-          name: status, type: 'bar', stack: group, barMaxWidth: 42, barCategoryGap: '18%',
-          itemStyle: { color: statusColors[status] },
-          data: months.map(function(month) {
-            var row = monthly.get(month);
+    return sites.flatMap(function(site) {
+      return statuses.map(function(status) {
+        return {
+          name: site + ' · ' + status, type: 'bar', stack: site, barMaxWidth: 30, barGap: '14%', barCategoryGap: '24%',
+          itemStyle: { color: siteColors[site][status] },
+          data: categories.map(function(category) {
+            var row = category.rows.get(site);
             if (!row || !row[status]) return null;
-            var visible = statuses.filter(function(key) { return row[key] > 0 && selected[key] !== false; });
+            var visible = statuses.filter(function(key) {
+              return row[key] > 0 && selected[site + ' · ' + key] !== false;
+            });
             var point = { value: row[status], row: row };
             if (status === visible[visible.length - 1]) {
               var total = visible.reduce(function(sum, key) { return sum + row[key]; }, 0);
-              point.label = { show: true, position: 'top', distance: 3, fontSize: 11, color: '#526174',
-                formatter: total + '\n' + group, width: 76, overflow: 'truncate' };
+              point.label = { show: true, position: 'top', distance: 4, fontSize: 11, fontWeight: 600,
+                color: '#526174', formatter: String(total) };
             }
             return point;
           })
-        });
+        };
       });
     });
-    return series;
   }
 
   chart.setOption({
@@ -465,12 +475,17 @@ function renderAreaChart(months, rows) {
         .concat(statuses.map(function(status) { return status + ': ' + row[status]; }),
           '总数: ' + (row.OPEN + row['IN WORK'] + row.CLOSED)).join('\n');
     } }, tooltipStyle()),
-    legend: { bottom: 0, itemWidth: 10, itemHeight: 8, itemGap: 6, textStyle: { color: '#6b7b8d', fontSize: 10 } },
-    grid: { top: 40, bottom: scrollMonths ? 53 : 24, left: 4, right: 6, containLabel: true },
-    xAxis: { type: 'category', data: months, axisLabel: { color: '#6b7b8d', fontSize: 11, hideOverlap: true } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#6b7b8d', fontSize: 10 } },
-    dataZoom: scrollMonths ? [{ type: 'slider', xAxisIndex: 0, bottom: 22, height: 15, showDetail: false,
-      showDataShadow: false, startValue: 0, endValue: visibleMonths - 1, zoomLock: true }] : [],
+    legend: { type: 'scroll', bottom: 0, left: 'center', itemWidth: 10, itemHeight: 8, itemGap: 10, pageIconSize: 10,
+      textStyle: { color: '#6b7b8d', fontSize: 10 } },
+    grid: { top: 32, bottom: needsZoom ? 58 : 36, left: 4, right: 8, containLabel: true },
+    xAxis: { type: 'category', data: categories.map(function(category) { return category.label; }),
+      axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(82,97,116,0.22)' } },
+      axisLabel: { color: '#6b7b8d', fontSize: 10, lineHeight: 15, width: 80, overflow: 'truncate', interval: 0, hideOverlap: true } },
+    yAxis: { type: 'value', minInterval: 1, splitNumber: 4,
+      splitLine: { lineStyle: { color: 'rgba(82,97,116,0.10)' } },
+      axisLabel: { color: '#6b7b8d', fontSize: 10 } },
+    dataZoom: needsZoom ? [{ type: 'slider', xAxisIndex: 0, bottom: 24, height: 14, showDetail: false,
+      showDataShadow: false, brushSelect: false, startValue: 0, endValue: visibleCategories - 1, zoomLock: true }] : [],
     series: makeSeries({})
   }, true);
   chart.off('legendselectchanged');
